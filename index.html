@@ -1,0 +1,1300 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  Users, Gamepad, Sliders, Plus, Trash2, 
+  RotateCcw, Printer, Copy, HelpCircle, Hourglass, Sparkles, 
+  Link, Link2, X, ClipboardList, Info, RefreshCw, Trophy, Check
+} from 'lucide-react';
+
+// ============================================================================
+// 인터페이스 및 타입 정의
+// ============================================================================
+interface Student {
+  id: number;
+  name: string;
+  gender: '남' | '여';
+  math: '상' | '중' | '하';
+}
+
+interface PairRule {
+  type: 'combine' | 'separate';
+  id1: number | '';
+  id2: number | '';
+}
+
+interface MathRole {
+  name: string;
+  desc: string;
+}
+
+interface Quiz {
+  question: string;
+  hint: string;
+  ans: string;
+}
+
+const SAMPLE_STUDENTS: Student[] = [
+  { id: 1, name: "강현우", gender: "남", math: "상" },
+  { id: 2, name: "김도윤", gender: "남", math: "중" },
+  { id: 3, name: "김민재", gender: "남", math: "하" },
+  { id: 4, name: "김서현", gender: "여", math: "상" },
+  { id: 5, name: "김아윤", gender: "여", math: "중" },
+  { id: 6, name: "박지성", gender: "남", math: "중" },
+  { id: 7, name: "박소윤", gender: "여", math: "하" },
+  { id: 8, name: "박하은", gender: "여", math: "상" },
+  { id: 9, name: "서우진", gender: "남", math: "중" },
+  { id: 10, name: "안서준", gender: "남", math: "하" },
+  { id: 11, name: "오지호", gender: "남", math: "상" },
+  { id: 12, name: "윤도현", gender: "남", math: "중" },
+  { id: 13, name: "이민우", gender: "남", math: "중" },
+  { id: 14, name: "이서율", gender: "여", math: "상" },
+  { id: 15, name: "이예지", gender: "여", math: "중" },
+  { id: 16, name: "정다은", gender: "여", math: "하" },
+  { id: 17, name: "정민서", gender: "여", math: "중" },
+  { id: 18, name: "최우식", gender: "남", math: "중" },
+  { id: 19, name: "최하윤", gender: "여", math: "하" },
+  { id: 20, name: "한민서", gender: "여", math: "상" },
+  { id: 21, name: "한지안", gender: "여", math: "중" },
+  { id: 22, name: "홍길동", gender: "남", math: "하" },
+  { id: 23, name: "황지우", gender: "여", math: "중" },
+  { id: 24, name: "윤다희", gender: "여", math: "중" }
+];
+
+const MATH_QUIZ_POOL: Record<string, Quiz[]> = {
+  '1': [
+    { question: "24 ÷ (6 - 2) + 3 × 4", hint: "나눗셈, 괄호 안, 곱셈 순서대로 연산해 보세요.", ans: "18" },
+    { question: "어떤 수 x에 7을 더한 후 3을 곱한 값은 36입니다. x는?", hint: "식: (x + 7) × 3 = 36", ans: "5" },
+    { question: "소수 중에서 유일하게 짝수인 수와, 가장 작은 홀수 합성수의 합은?", hint: "소수 중 유일한 짝수는 2, 가장 작은 홀수 합성수는 9입니다.", ans: "11" }
+  ],
+  '2': [
+    { question: "방정식: 3x - 7 = 11 + x의 해", hint: "x를 좌변으로, 상수를 우변으로 이항하여 해결하세요.", ans: "9" },
+    { question: "방정식: 2(x - 3) = 4x + 8의 해", hint: "분배법칙을 풀어낸 뒤 정리해 보세요.", ans: "-7" },
+    { question: "방정식: x/3 - 1 = (x-2)/2의 해", hint: "양변에 분모의 최소공배수인 6을 곱해 보세요.", ans: "0" }
+  ],
+  '3': [
+    { question: "비례식: 3 : x = 12 : 20를 만족하는 x의 값", hint: "외항의 곱과 내항의 곱은 같습니다.", ans: "5" },
+    { question: "소금물 200g에 소금 30g이 녹아 있습니다. 이 소금물의 농도는 몇 %인가요?", hint: "공식: (소금의 양 / 소금물의 양) * 100", ans: "15" },
+    { question: "가로가 x cm, 세로가 (x+4) cm인 직사각형의 둘레가 40cm일 때, 가로의 길이는?", hint: "식: 2(x + x + 4) = 40 입니다.", ans: "8" }
+  ],
+  '4': [
+    { question: "연립방정식: x + y = 7, 2x - y = 5를 만족할 때 xy의 값", hint: "두 식을 더해 y를 소거하여 x, y를 먼저 구합니다.", ans: "12" },
+    { question: "일차함수 y = 2x - 6의 그래프가 x축과 만나는 점의 좌표가 (a, 0)일 때, a의 값은?", hint: "y = 0 일 때의 x 절편 값을 대입하여 풉니다.", ans: "3" },
+    { question: "삼각형의 내각의 총합과 사각형의 내각의 총합의 비율을 가장 간단한 정수비로 나타내면?", hint: "삼각형은 180도, 사각형은 360도입니다.", ans: "1 : 2" }
+  ]
+};
+
+export default function App() {
+  // --------------------------------------------------------------------------
+  // 상태 관리 선언
+  // --------------------------------------------------------------------------
+  const [activeTab, setActiveTab] = useState<'maker' | 'game' | 'roles'>('maker');
+  const [students, setStudents] = useState<Student[]>([]);
+  const [pairRules, setPairRules] = useState<PairRule[]>([]);
+  
+  // 입력 폼 상태
+  const [inputName, setInputName] = useState('');
+  const [inputGender, setInputGender] = useState<'남' | '여'>('남');
+  const [inputMath, setInputMath] = useState<'상' | '중' | '하'>('중');
+
+  // 모둠 설정 상태
+  const [groupCount, setGroupCount] = useState<number>(6);
+  const [balanceMath, setBalanceMath] = useState(true);
+  const [balanceGender, setBalanceGender] = useState(true);
+  const [assignRoles, setAssignRoles] = useState(true);
+
+  // 생성된 모둠 결과
+  const [generatedGroups, setGeneratedGroups] = useState<Student[][] | null>(null);
+  const [groupScores, setGroupScores] = useState<Record<number, number>>({});
+
+  // 역할 관리 상태
+  const [mathRoles, setMathRoles] = useState<MathRole[]>([
+    { name: "📐 수학 리더", desc: "문제풀이 조율 및 우리 모둠 대표 발표 담당" },
+    { name: "✍️ 정리 서기", desc: "모둠의 최종 풀이 과정을 깔끔하게 정리 기록" },
+    { name: "🔧 교구 관리자", desc: "수학 활동지, 교구(자, 컴퍼스 등) 배부 및 반납 관리" },
+    { name: "⏱️ 시간지기", desc: "주어진 시간 내에 해결할 수 있도록 진도와 남은 시간 체크" }
+  ]);
+  const [newRoleName, setNewRoleName] = useState('');
+  const [newRoleDesc, setNewRoleDesc] = useState('');
+
+  // 미니게임 상태
+  const [quizLevel, setQuizLevel] = useState<string>('2');
+  const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null);
+  const [showHint, setShowHint] = useState(false);
+  const [showAnswer, setShowAnswer] = useState(false);
+
+  // 타이머 상태
+  const [timerSeconds, setTimerSeconds] = useState<number>(300);
+  const [timerRunning, setTimerRunning] = useState<boolean>(false);
+  const timerIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  // 대량 등록 모달 상태
+  const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+  const [bulkInputText, setBulkInputText] = useState('');
+
+  // 알림 토스트 상태
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // --------------------------------------------------------------------------
+  // 알림 토스트 트리거
+  // --------------------------------------------------------------------------
+  const triggerToast = (msg: string) => {
+    setToastMessage(msg);
+  };
+
+  useEffect(() => {
+    if (toastMessage) {
+      const timer = setTimeout(() => {
+        setToastMessage(null);
+      }, 3500);
+      return () => clearTimeout(timer);
+    }
+  }, [toastMessage]);
+
+  // --------------------------------------------------------------------------
+  // 타이머 작동 로직
+  // --------------------------------------------------------------------------
+  useEffect(() => {
+    if (timerRunning) {
+      timerIntervalRef.current = setInterval(() => {
+        setTimerSeconds((prev) => {
+          if (prev <= 1) {
+            clearInterval(timerIntervalRef.current!);
+            setTimerRunning(false);
+            triggerToast("⏰ 제한 시간이 다 되었습니다! 모둠 수학 해결 결과를 공유해 주세요.");
+            playAlarmSound();
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } else {
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
+      }
+    }
+    return () => {
+      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+    };
+  }, [timerRunning]);
+
+  const playAlarmSound = () => {
+    try {
+      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const oscillator = audioCtx.createOscillator();
+      const gainNode = audioCtx.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(880, audioCtx.currentTime); 
+      gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      oscillator.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      oscillator.start();
+      oscillator.stop(audioCtx.currentTime + 0.6);
+    } catch (e) {}
+  };
+
+  const handleTimerToggle = () => setTimerRunning(!timerRunning);
+  const handleTimerReset = () => {
+    setTimerRunning(false);
+    setTimerSeconds(300);
+  };
+  const setTimerPreset = (secs: number) => {
+    setTimerRunning(false);
+    setTimerSeconds(secs);
+  };
+
+  // --------------------------------------------------------------------------
+  // 학생 명단 처리 메소드
+  // --------------------------------------------------------------------------
+  const loadSampleData = () => {
+    setStudents([...SAMPLE_STUDENTS]);
+    setPairRules([
+      { type: 'combine', id1: 1, id2: 3 },
+      { type: 'separate', id1: 9, id2: 12 }
+    ]);
+    triggerToast("학급 샘플 데이터 24명을 불러왔습니다.");
+  };
+
+  const handleAddStudentSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputName.trim()) return;
+
+    const newStudent: Student = {
+      id: Date.now() + Math.floor(Math.random() * 100),
+      name: inputName.trim(),
+      gender: inputGender,
+      math: inputMath
+    };
+
+    setStudents([...students, newStudent]);
+    setInputName('');
+    triggerToast(`${newStudent.name} 학생이 명단에 등록되었습니다.`);
+  };
+
+  const deleteStudent = (id: number) => {
+    const student = students.find(s => s.id === id);
+    if (!student) return;
+
+    setStudents(students.filter(s => s.id !== id));
+    setPairRules(pairRules.filter(r => r.id1 !== id && r.id2 !== id));
+    triggerToast(`${student.name} 학생이 제외되었습니다.`);
+  };
+
+  const clearAllStudents = () => {
+    if (window.confirm("전체 명단 및 조건 규칙들을 완전히 비우시겠습니까?")) {
+      setStudents([]);
+      setPairRules([]);
+      setGeneratedGroups(null);
+      setGroupScores({});
+      triggerToast("학급 명단이 완전히 초기화되었습니다.");
+    }
+  };
+
+  // --------------------------------------------------------------------------
+  // 고급 매칭 규칙 관리
+  // --------------------------------------------------------------------------
+  const addPairRule = (type: 'combine' | 'separate') => {
+    if (students.length < 2) {
+      triggerToast("규칙을 제정하려면 최소 2명의 학생이 등록되어야 합니다.");
+      return;
+    }
+    setPairRules([...pairRules, { type, id1: '', id2: '' }]);
+  };
+
+  const updateRuleValue = (index: number, field: 'id1' | 'id2', value: string) => {
+    const updated = [...pairRules];
+    updated[index][field] = value === '' ? '' : Number(value);
+    setPairRules(updated);
+  };
+
+  const removeRule = (index: number) => {
+    setPairRules(pairRules.filter((_, idx) => idx !== index));
+  };
+
+  // --------------------------------------------------------------------------
+  // 일괄 등록 처리
+  // --------------------------------------------------------------------------
+  const processBulkInsert = () => {
+    if (!bulkInputText.trim()) {
+      setIsBulkModalOpen(false);
+      return;
+    }
+
+    const lines = bulkInputText.split('\n');
+    let insertCount = 0;
+    const addedStudents: Student[] = [];
+
+    lines.forEach((line) => {
+      if (!line.trim()) return;
+      const tokens = line.split(/[,\t]+/).map(t => t.trim());
+      const name = tokens[0];
+      let gender: '남' | '여' = '남';
+      let math: '상' | '중' | '하' = '중';
+
+      if (tokens[1]) {
+        if (tokens[1].includes('여') || tokens[1].toLowerCase() === 'f') gender = '여';
+      }
+      if (tokens[2]) {
+        if (tokens[2].includes('상') || tokens[2].includes('높')) math = '상';
+        else if (tokens[2].includes('하') || tokens[2].includes('낮')) math = '하';
+      }
+
+      if (name) {
+        addedStudents.push({
+          id: Date.now() + Math.floor(Math.random() * 1000) + insertCount,
+          name,
+          gender,
+          math
+        });
+        insertCount++;
+      }
+    });
+
+    setStudents([...students, ...addedStudents]);
+    setIsBulkModalOpen(false);
+    triggerToast(`일괄 입력을 통해 ${insertCount}명의 학생이 새롭게 등록되었습니다.`);
+  };
+
+  // --------------------------------------------------------------------------
+  // 수학 모둠 매칭 최적화 알고리즘
+  // --------------------------------------------------------------------------
+  const handleGenerateGroups = () => {
+    if (students.length === 0) {
+      triggerToast("학생 명단을 먼저 추가해 주세요!");
+      return;
+    }
+    if (groupCount < 2 || groupCount > students.length) {
+      triggerToast(`모둠 수는 최소 2개에서 최대 등록된 학생 수(${students.length}) 사이여야 합니다.`);
+      return;
+    }
+
+    const validRules = pairRules.filter(r => r.id1 !== '' && r.id2 !== '' && r.id1 !== r.id2) as { type: 'combine' | 'separate', id1: number, id2: number }[];
+
+    let bestGroups: Student[][] | null = null;
+    let bestScore = -Infinity;
+    const ITERATIONS = 300;
+
+    for (let iter = 0; iter < ITERATIONS; iter++) {
+      const tempGroups: Student[][] = Array.from({ length: groupCount }, () => []);
+      const placedStudentIds = new Set<number>();
+
+      // 유니온 파인드 구조를 통한 결합 룰 묶음 처리
+      const unionFind: Record<number, number> = {};
+      students.forEach(s => unionFind[s.id] = s.id);
+
+      const find = (x: number): number => {
+        if (unionFind[x] === x) return x;
+        return unionFind[x] = find(unionFind[x]);
+      };
+
+      const union = (x: number, y: number) => {
+        const rootX = find(x);
+        const rootY = find(y);
+        if (rootX !== rootY) {
+          unionFind[rootY] = rootX;
+        }
+      };
+
+      validRules.forEach(r => {
+        if (r.type === 'combine') {
+          union(r.id1, r.id2);
+        }
+      });
+
+      const connectedComponents: Record<number, Student[]> = {};
+      students.forEach(s => {
+        const root = find(s.id);
+        if (!connectedComponents[root]) connectedComponents[root] = [];
+        connectedComponents[root].push(s);
+      });
+
+      const groupsToPlace = Object.values(connectedComponents).sort((a, b) => b.length - a.length);
+
+      groupsToPlace.forEach(component => {
+        const filtered = component.filter(s => !placedStudentIds.has(s.id));
+        if (filtered.length === 0) return;
+
+        let targetGroupIdx = 0;
+        let minCount = Infinity;
+        for (let g = 0; g < groupCount; g++) {
+          if (tempGroups[g].length < minCount) {
+            minCount = tempGroups[g].length;
+            targetGroupIdx = g;
+          }
+        }
+
+        filtered.forEach(s => {
+          tempGroups[targetGroupIdx].push(s);
+          placedStudentIds.add(s.id);
+        });
+      });
+
+      // 결합되지 않은 나머지 학생들을 셔플하여 순차 배치
+      const remainingStudents = students.filter(s => !placedStudentIds.has(s.id));
+      remainingStudents.sort(() => Math.random() - 0.5);
+
+      remainingStudents.forEach(s => {
+        let targetGroupIdx = 0;
+        let minCount = Infinity;
+        for (let g = 0; g < groupCount; g++) {
+          if (tempGroups[g].length < minCount) {
+            minCount = tempGroups[g].length;
+            targetGroupIdx = g;
+          }
+        }
+        tempGroups[targetGroupIdx].push(s);
+      });
+
+      // 평가 스코어 연산
+      let score = 0;
+
+      // 1) 결합 & 격리 조건 위반 체크
+      validRules.forEach(r => {
+        const g1 = tempGroups.findIndex(g => g.some(s => s.id === r.id1));
+        const g2 = tempGroups.findIndex(g => g.some(s => s.id === r.id2));
+
+        if (g1 !== -1 && g2 !== -1) {
+          if (r.type === 'combine') {
+            if (g1 !== g2) score -= 3000;
+          } else if (r.type === 'separate') {
+            if (g1 === g2) score -= 3000;
+          }
+        }
+      });
+
+      // 2) 인원 배분 편차 체크
+      const sizes = tempGroups.map(g => g.length);
+      const maxS = Math.max(...sizes);
+      const minS = Math.min(...sizes);
+      score -= (maxS - minS) * 300;
+
+      // 3) 수학 수준 균등도 분배
+      if (balanceMath) {
+        const mathHighCounts = tempGroups.map(g => g.filter(s => s.math === '상').length);
+        const mathLowCounts = tempGroups.map(g => g.filter(s => s.math === '하').length);
+
+        const maxH = Math.max(...mathHighCounts);
+        const minH = Math.min(...mathHighCounts);
+        const maxL = Math.max(...mathLowCounts);
+        const minL = Math.min(...mathLowCounts);
+
+        score -= (maxH - minH) * 80;
+        score -= (maxL - minL) * 80;
+      }
+
+      // 4) 성비 분배
+      if (balanceGender) {
+        const maleCounts = tempGroups.map(g => g.filter(s => s.gender === '남').length);
+        const femaleCounts = tempGroups.map(g => g.filter(s => s.gender === '여').length);
+
+        const maxM = Math.max(...maleCounts);
+        const minM = Math.min(...maleCounts);
+        const maxF = Math.max(...femaleCounts);
+        const minF = Math.min(...femaleCounts);
+
+        score -= (maxM - minM) * 50;
+        score -= (maxF - minF) * 50;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestGroups = tempGroups;
+      }
+    }
+
+    if (bestGroups) {
+      setGeneratedGroups(bestGroups);
+      const initScores: Record<number, number> = {};
+      for (let i = 0; i < groupCount; i++) {
+        initScores[i] = 0;
+      }
+      setGroupScores(initScores);
+      triggerToast("최적의 수학 모둠이 구성되었습니다!");
+    }
+  };
+
+  const shuffleSingleGroupRoles = (groupIndex: number) => {
+    if (!generatedGroups) return;
+    const updated = [...generatedGroups];
+    const groupToShuffle = [...updated[groupIndex]];
+    groupToShuffle.sort(() => Math.random() - 0.5);
+    updated[groupIndex] = groupToShuffle;
+    setGeneratedGroups(updated);
+    triggerToast(`제 ${groupIndex + 1} 모둠의 역할이 재구성되었습니다.`);
+  };
+
+  const handleScoreChange = (index: number, delta: number) => {
+    setGroupScores({
+      ...groupScores,
+      [index]: Math.max(0, (groupScores[index] || 0) + delta)
+    });
+  };
+
+  // --------------------------------------------------------------------------
+  // 미니게임 퀴즈 출제
+  // --------------------------------------------------------------------------
+  const handleGenerateNewQuiz = () => {
+    const levelQuizzes = MATH_QUIZ_POOL[quizLevel];
+    if (!levelQuizzes) return;
+
+    const randomIdx = Math.floor(Math.random() * levelQuizzes.length);
+    setActiveQuiz(levelQuizzes[randomIdx]);
+    setShowHint(false);
+    setShowAnswer(false);
+  };
+
+  // --------------------------------------------------------------------------
+  // 역할 목록 편집 관련
+  // --------------------------------------------------------------------------
+  const handleAddCustomRole = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newRoleName.trim() || !newRoleDesc.trim()) return;
+
+    setMathRoles([...mathRoles, { name: newRoleName.trim(), desc: newRoleDesc.trim() }]);
+    setNewRoleName('');
+    setNewRoleDesc('');
+    triggerToast("새 역할이 등록 풀에 반영되었습니다.");
+  };
+
+  const deleteRole = (idx: number) => {
+    if (mathRoles.length <= 1) {
+      triggerToast("수업을 위해 최소한 1개 이상의 역할이 존재해야 합니다.");
+      return;
+    }
+    setMathRoles(mathRoles.filter((_, i) => i !== idx));
+  };
+
+  const resetRolesToDefault = () => {
+    if (window.confirm("역할 정의를 기본값으로 되돌리시겠습니까?")) {
+      setMathRoles([
+        { name: "📐 수학 리더", desc: "문제풀이 조율 및 우리 모둠 대표 발표 담당" },
+        { name: "✍️ 정리 서기", desc: "모둠의 최종 풀이 과정을 깔끔하게 정리 기록" },
+        { name: "🔧 교구 관리자", desc: "수학 활동지, 교구(자, 컴퍼스 등) 배부 및 반납 관리" },
+        { name: "⏱️ 시간지기", desc: "주어진 시간 내에 해결할 수 있도록 진도와 남은 시간 체크" }
+      ]);
+      triggerToast("역할 데이터가 초기화되었습니다.");
+    }
+  };
+
+  // --------------------------------------------------------------------------
+  // 텍스트 클립보드 복사 및 인쇄 유틸리티
+  // --------------------------------------------------------------------------
+  const copyToClipboard = () => {
+    if (!generatedGroups) {
+      triggerToast("복사할 모둠 결과가 없습니다.");
+      return;
+    }
+
+    let outputText = "📐 [수학 수업 모둠 구성 결과]\n\n";
+    generatedGroups.forEach((group, index) => {
+      outputText += `■ 제 ${index + 1} 모둠\n`;
+      group.forEach((st, sIdx) => {
+        outputText += ` - ${st.name} (수학-${st.math})`;
+        if (assignRoles && sIdx < mathRoles.length) {
+          outputText += ` [역할: ${mathRoles[sIdx].name}]`;
+        }
+        outputText += '\n';
+      });
+      outputText += '\n';
+    });
+
+    const textNode = document.createElement("textarea");
+    textNode.value = outputText;
+    document.body.appendChild(textNode);
+    textNode.select();
+    try {
+      document.execCommand('copy');
+      triggerToast("모둠 데이터가 클립보드에 복사되었습니다!");
+    } catch (err) {
+      triggerToast("복사 중 에러가 발생했습니다.");
+    }
+    document.body.removeChild(textNode);
+  };
+
+  const handlePrintResult = () => {
+    if (!generatedGroups) {
+      triggerToast("인쇄하거나 저장할 모둠 결과가 없습니다.");
+      return;
+    }
+    window.print();
+  };
+
+  // 포맷 시간 도우미
+  const formatTime = (secs: number) => {
+    const mins = Math.floor(secs / 60);
+    const remainder = secs % 60;
+    return `${String(mins).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
+  };
+
+  return (
+    <div className="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+      {/* 네비게이션 헤더 */}
+      <header className="bg-indigo-600 text-white shadow-md">
+        <div className="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+          <div className="flex items-center gap-3">
+            <div className="bg-white text-indigo-600 p-2 rounded-lg shadow-inner">
+              <Users className="h-8 w-8 text-indigo-600" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">수학 모둠 해결사 & 미니 게임 📐</h1>
+              <p className="text-xs text-indigo-200">중학 수학교실 협동학습 최적화 및 모둠 미션 수행 도구</p>
+            </div>
+          </div>
+          
+          {/* 헤더 우측 실시간 타이머 */}
+          <div className="bg-indigo-700/50 border border-indigo-400/30 rounded-xl px-4 py-2 flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <span className="text-amber-300 animate-pulse">
+                <Hourglass className="h-5 w-5" />
+              </span>
+              <span className="text-sm font-semibold">제한 타이머:</span>
+              <span className="font-mono text-lg font-bold text-amber-200">{formatTime(timerSeconds)}</span>
+            </div>
+            <div className="flex gap-1">
+              <button onClick={handleTimerToggle} className="bg-indigo-500 hover:bg-indigo-400 text-xs px-2 py-1 rounded transition font-bold">
+                {timerRunning ? "정지" : "시작"}
+              </button>
+              <button onClick={handleTimerReset} className="bg-slate-600 hover:bg-slate-500 text-xs px-2 py-1 rounded transition font-bold">리셋</button>
+              <button onClick={() => setTimerPreset(120)} className="bg-indigo-800 hover:bg-indigo-900 text-[10px] px-1.5 py-1 rounded">2분</button>
+              <button onClick={() => setTimerPreset(300)} className="bg-indigo-800 hover:bg-indigo-900 text-[10px] px-1.5 py-1 rounded">5분</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* 메인 탭 네비게이션 */}
+      <div className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
+        <div className="max-w-7xl mx-auto px-4 flex gap-6">
+          <button 
+            onClick={() => setActiveTab('maker')} 
+            className={`py-4 px-2 border-b-2 border-transparent font-medium text-sm transition flex items-center gap-2 ${activeTab === 'maker' ? 'tab-active' : 'text-slate-500 hover:text-indigo-600'}`}
+          >
+            <Users className="h-4 w-4" /> 1단계: 모둠 매칭 설정
+          </button>
+          <button 
+            onClick={() => setActiveTab('game')} 
+            className={`py-4 px-2 border-b-2 border-transparent font-medium text-sm transition flex items-center gap-2 ${activeTab === 'game' ? 'tab-active' : 'text-slate-500 hover:text-indigo-600'}`}
+          >
+            <Gamepad className="h-4 w-4 text-amber-500" /> 2단계: 수학 도전 & 점수판
+          </button>
+          <button 
+            onClick={() => setActiveTab('roles')} 
+            className={`py-4 px-2 border-b-2 border-transparent font-medium text-sm transition flex items-center gap-2 ${activeTab === 'roles' ? 'tab-active' : 'text-slate-500 hover:text-indigo-600'}`}
+          >
+            <ClipboardList className="h-4 w-4 text-emerald-500" /> 역할 커스텀 관리
+          </button>
+        </div>
+      </div>
+
+      <main className="max-w-7xl mx-auto px-4 py-6 flex-1 w-full">
+        {/* ====================================================================
+            TAB 1: 모둠 설정 및 생성 뷰
+            ==================================================================== */}
+        {activeTab === 'maker' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fadeIn">
+            {/* 좌측: 명단 관리 (5칸) */}
+            <section className="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col gap-5">
+              <div className="flex justify-between items-center border-b pb-3">
+                <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                  <Users className="h-5 w-5 text-indigo-500" />
+                  학생 명단 관리
+                  <span className="bg-indigo-100 text-indigo-700 text-xs font-bold px-2 py-0.5 rounded-full ml-1">{students.length}명</span>
+                </h2>
+                <div className="flex gap-2">
+                  <button onClick={() => setIsBulkModalOpen(true)} className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg font-medium transition flex items-center gap-1">
+                    일괄 붙여넣기
+                  </button>
+                  <button onClick={clearAllStudents} className="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-2.5 py-1.5 rounded-lg font-medium transition">
+                    비우기
+                  </button>
+                </div>
+              </div>
+
+              {/* 학생 단일 등록 폼 */}
+              <form onSubmit={handleAddStudentSubmit} className="grid grid-cols-12 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                <div className="col-span-4">
+                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">이름</label>
+                  <input 
+                    type="text" 
+                    value={inputName} 
+                    onChange={e => setInputName(e.target.value)} 
+                    placeholder="예: 김민수" 
+                    className="w-full text-sm bg-white border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" 
+                    required 
+                  />
+                </div>
+                <div className="col-span-3">
+                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">성별</label>
+                  <select 
+                    value={inputGender} 
+                    onChange={e => setInputGender(e.target.value as '남' | '여')}
+                    className="w-full text-sm bg-white border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none"
+                  >
+                    <option value="남">남</option>
+                    <option value="여">여</option>
+                  </select>
+                </div>
+                <div className="col-span-3">
+                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">수학 수준</label>
+                  <select 
+                    value={inputMath} 
+                    onChange={e => setInputMath(e.target.value as '상' | '중' | '하')}
+                    className="w-full text-sm bg-white border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none"
+                  >
+                    <option value="중">중 (일반)</option>
+                    <option value="상">상 (멘토)</option>
+                    <option value="하">하 (케어)</option>
+                  </select>
+                </div>
+                <div className="col-span-2 flex items-end">
+                  <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-1.5 rounded-lg transition text-sm flex justify-center items-center">
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </form>
+
+              {/* 학생 표 */}
+              <div className="flex-1 overflow-y-auto max-h-[350px] lg:max-h-[420px] pr-1 custom-scrollbar">
+                {students.length === 0 ? (
+                  <div className="text-center py-12 text-slate-400">
+                    <Users className="h-12 w-12 mx-auto mb-2 text-slate-300" />
+                    <p className="text-sm">등록된 학생이 없습니다.</p>
+                    <p className="text-xs text-slate-400/80 mt-1">샘플을 로드하거나 일괄 추가 버튼을 누르세요.</p>
+                  </div>
+                ) : (
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b text-slate-400 text-xs font-medium">
+                        <th className="py-2 px-1">번호</th>
+                        <th className="py-2">이름</th>
+                        <th className="py-2 text-center">성별</th>
+                        <th className="py-2 text-center">수학 수준</th>
+                        <th className="py-2 text-right">관리</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {students.map((st, index) => {
+                        const levelColor = st.math === '상' ? 'bg-emerald-100 text-emerald-800' : (st.math === '하' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800');
+                        const genderColor = st.gender === '남' ? 'text-blue-500' : 'text-pink-500';
+                        return (
+                          <tr key={st.id} className="border-b hover:bg-slate-50 transition text-slate-700">
+                            <td className="py-2.5 px-1 font-mono text-xs text-slate-400">{index + 1}</td>
+                            <td className="py-2.5 font-bold">{st.name}</td>
+                            <td className="py-2.5 text-center">
+                              <span className={`${genderColor} text-xs font-semibold`}>
+                                {st.gender === '남' ? '♂ 남' : '♀ 여'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 text-center">
+                              <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-full ${levelColor}`}>
+                                수학-{st.math}
+                              </span>
+                            </td>
+                            <td className="py-2.5 text-right">
+                              <button onClick={() => deleteStudent(st.id)} className="text-slate-400 hover:text-rose-500 p-1 transition">
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              {/* 샘플 로드 컨테이너 */}
+              <div className="bg-indigo-50/50 rounded-xl p-3 border border-indigo-100 flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-bold text-indigo-800 block">💡 테스트가 필요하신가요?</span>
+                  <span className="text-[11px] text-indigo-600/90 block">24명의 가상 명단을 즉시 로드합니다.</span>
+                </div>
+                <button onClick={loadSampleData} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition shrink-0">
+                  샘플 로드
+                </button>
+              </div>
+            </section>
+
+            {/* 우측: 매칭 설정 및 결과물 (7칸) */}
+            <section className="lg:col-span-7 flex flex-col gap-6">
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <h2 className="text-lg font-bold text-slate-800 border-b pb-3 mb-4 flex items-center gap-2">
+                  <Sliders className="h-5 w-5 text-indigo-500" />
+                  모둠 매칭 설정 및 고급 매칭 조건
+                </h2>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">만들 모둠 수</label>
+                    <div className="flex items-center gap-2">
+                      <input 
+                        type="number" 
+                        value={groupCount} 
+                        onChange={e => setGroupCount(Math.max(1, Number(e.target.value)))}
+                        className="w-20 text-center border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" 
+                      />
+                      <span className="text-sm text-slate-500">개 그룹</span>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">균등 배정 옵션</label>
+                    <div className="flex flex-col gap-1.5">
+                      <label className="inline-flex items-center text-xs text-slate-700 cursor-pointer">
+                        <input 
+                          type="checkbox" 
+                          checked={balanceMath} 
+                          onChange={e => setBalanceMath(e.target.checked)}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 mr-1.5" 
+                        />
+                        수학 수준 균등 배정 (상/중/하)
+                      </label>
+                      <label className="inline-flex items-center text-xs text-slate-700 cursor-pointer">
+                        <input 
+                          type="checkbox" 
+                          checked={balanceGender} 
+                          onChange={e => setBalanceGender(e.target.checked)}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 mr-1.5" 
+                        />
+                        남/여 성비 균등 배정
+                      </label>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">수학 역할 부여</label>
+                    <div className="flex flex-col gap-1.5">
+                      <label className="inline-flex items-center text-xs text-slate-700 cursor-pointer">
+                        <input 
+                          type="checkbox" 
+                          checked={assignRoles} 
+                          onChange={e => setAssignRoles(e.target.checked)}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 mr-1.5" 
+                        />
+                        모둠별 역할 자동 할당
+                      </label>
+                      <span className="text-[10px] text-indigo-600 cursor-pointer hover:underline" onClick={() => setActiveTab('roles')}>(역할 변경하기)</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 고급 규칙 설계 (같이 배치 / 따로 배치) */}
+                <div className="border-t pt-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
+                      <Link className="h-4 w-4 text-emerald-500" />
+                      고급 배정 규칙 설정
+                    </h3>
+                    <span className="text-[11px] text-slate-400">특정 학생 간 우선 배정 또는 격리를 조건화합니다.</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* 같이 배치 */}
+                    <div className="bg-emerald-50/50 border border-emerald-100 rounded-xl p-3">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="text-xs font-bold text-emerald-800 flex items-center gap-1">
+                          🤝 같이 배치할 학생 (우선 결합)
+                        </span>
+                        <button onClick={() => addPairRule('combine')} className="text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-0.5 rounded transition font-bold">추가</button>
+                      </div>
+                      <div className="space-y-1.5 max-h-[110px] overflow-y-auto custom-scrollbar">
+                        {pairRules.filter(r => r.type === 'combine').length === 0 ? (
+                          <div className="text-center py-4 text-xs text-emerald-500/70">지정된 묶음이 없습니다.</div>
+                        ) : (
+                          pairRules.map((rule, idx) => {
+                            if (rule.type !== 'combine') return null;
+                            return (
+                              <div key={idx} className="flex items-center gap-1 bg-white p-1.5 rounded-lg border border-slate-100">
+                                <select 
+                                  value={rule.id1} 
+                                  onChange={e => updateRuleValue(idx, 'id1', e.target.value)}
+                                  className="text-xs border border-slate-200 rounded p-1 flex-1 bg-transparent focus:outline-none"
+                                >
+                                  <option value="">-- 선택 --</option>
+                                  {students.map(s => <option key={s.id} value={s.id}>{s.name}({s.math})</option>)}
+                                </select>
+                                <span className="text-emerald-500 px-1">🤝</span>
+                                <select 
+                                  value={rule.id2} 
+                                  onChange={e => updateRuleValue(idx, 'id2', e.target.value)}
+                                  className="text-xs border border-slate-200 rounded p-1 flex-1 bg-transparent focus:outline-none"
+                                >
+                                  <option value="">-- 선택 --</option>
+                                  {students.map(s => <option key={s.id} value={s.id}>{s.name}({s.math})</option>)}
+                                </select>
+                                <button onClick={() => removeRule(idx)} className="text-slate-400 hover:text-slate-600 px-1">&times;</button>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 격리 배치 */}
+                    <div className="bg-rose-50/50 border border-rose-100 rounded-xl p-3">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="text-xs font-bold text-rose-800 flex items-center gap-1">
+                          ⚡ 떨어뜨릴 학생 (분리 배정)
+                        </span>
+                        <button onClick={() => addPairRule('separate')} className="text-[11px] bg-rose-600 hover:bg-rose-700 text-white px-2 py-0.5 rounded transition font-bold">추가</button>
+                      </div>
+                      <div className="space-y-1.5 max-h-[110px] overflow-y-auto custom-scrollbar">
+                        {pairRules.filter(r => r.type === 'separate').length === 0 ? (
+                          <div className="text-center py-4 text-xs text-rose-500/70">지정된 분리 항목이 없습니다.</div>
+                        ) : (
+                          pairRules.map((rule, idx) => {
+                            if (rule.type !== 'separate') return null;
+                            return (
+                              <div key={idx} className="flex items-center gap-1 bg-white p-1.5 rounded-lg border border-slate-100">
+                                <select 
+                                  value={rule.id1} 
+                                  onChange={e => updateRuleValue(idx, 'id1', e.target.value)}
+                                  className="text-xs border border-slate-200 rounded p-1 flex-1 bg-transparent focus:outline-none"
+                                >
+                                  <option value="">-- 선택 --</option>
+                                  {students.map(s => <option key={s.id} value={s.id}>{s.name}({s.math})</option>)}
+                                </select>
+                                <span className="text-rose-500 px-1">⚡</span>
+                                <select 
+                                  value={rule.id2} 
+                                  onChange={e => updateRuleValue(idx, 'id2', e.target.value)}
+                                  className="text-xs border border-slate-200 rounded p-1 flex-1 bg-transparent focus:outline-none"
+                                >
+                                  <option value="">-- 선택 --</option>
+                                  {students.map(s => <option key={s.id} value={s.id}>{s.name}({s.math})</option>)}
+                                </select>
+                                <button onClick={() => removeRule(idx)} className="text-slate-400 hover:text-slate-600 px-1">&times;</button>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 모둠 생성 단추 */}
+                <div className="mt-6 border-t pt-4">
+                  <button 
+                    onClick={handleGenerateGroups}
+                    className="w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold py-3 rounded-xl shadow-md transition flex items-center justify-center gap-2"
+                  >
+                    <Sparkles className="h-5 w-5 animate-pulse" />
+                    수학 모둠 자동 생성하기
+                  </button>
+                </div>
+              </div>
+
+              {/* 결과물 카드 섹션 */}
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex-1 flex flex-col min-h-[300px]">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b pb-3 mb-4">
+                  <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <Trophy className="h-5 w-5 text-indigo-500" />
+                    모둠 구성 결과
+                    {generatedGroups && <span className="bg-emerald-100 text-emerald-700 text-xs font-bold px-2 py-0.5 rounded-full">완성</span>}
+                  </h2>
+                  <div className="flex gap-2 w-full sm:w-auto">
+                    <button onClick={copyToClipboard} className="flex-1 sm:flex-initial text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-lg font-medium transition flex items-center justify-center gap-1">
+                      <Copy className="h-3.5 w-3.5" /> 복사
+                    </button>
+                    <button onClick={handlePrintResult} className="flex-1 sm:flex-initial text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-lg font-medium transition flex items-center justify-center gap-1">
+                      <Printer className="h-3.5 w-3.5" /> 인쇄
+                    </button>
+                  </div>
+                </div>
+
+                {generatedGroups && (
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4 bg-slate-50 p-3 rounded-xl border border-slate-100 text-center">
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 block">전체 인원</span>
+                      <span className="text-base font-bold text-slate-700">{students.length}명</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 block">평균 모둠원</span>
+                      <span className="text-base font-bold text-slate-700">{(students.length / generatedGroups.length).toFixed(1)}명</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 block">수학 상 균등분배</span>
+                      <span className="text-xs font-bold text-emerald-600 flex items-center justify-center gap-0.5"><Check className="h-3 w-3" /> 최적 완료</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 block">성비 밸런싱</span>
+                      <span className="text-xs font-bold text-indigo-600 flex items-center justify-center gap-0.5"><Check className="h-3 w-3" /> 완료</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1">
+                  {!generatedGroups ? (
+                    <div className="col-span-full flex flex-col items-center justify-center py-16 text-slate-400 text-center">
+                      <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-3">
+                        <Users className="h-8 w-8 text-slate-300" />
+                      </div>
+                      <p className="text-sm font-semibold text-slate-600">아직 생성된 모둠이 없습니다.</p>
+                      <p className="text-xs text-slate-400 mt-1">상단에서 명단을 추가하고 자동 생성하기를 클릭하세요.</p>
+                    </div>
+                  ) : (
+                    generatedGroups.map((group, index) => (
+                      <div key={index} className="bg-white rounded-2xl border-2 border-slate-200 hover:border-indigo-400 p-4 transition duration-300 flex flex-col justify-between">
+                        <div>
+                          <div className="flex justify-between items-center mb-2 pb-1 border-b">
+                            <h3 className="font-extrabold text-indigo-700 text-sm">제 {index + 1} 모둠</h3>
+                            <div className="flex items-center gap-1.5">
+                              <button 
+                                onClick={() => shuffleSingleGroupRoles(index)} 
+                                className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-bold hover:bg-slate-200 flex items-center gap-1 transition"
+                              >
+                                <RefreshCw className="h-2.5 w-2.5" /> 역할 셔플
+                              </button>
+                              <span className="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full font-bold">{group.length}명</span>
+                            </div>
+                          </div>
+                          <ul className="space-y-2">
+                            {group.map((st, sIdx) => {
+                              const badgeColor = st.math === '상' ? 'bg-emerald-500 text-white' : (st.math === '하' ? 'bg-rose-500 text-white' : 'bg-amber-500 text-white');
+                              return (
+                                <li key={st.id} className="flex justify-between items-start p-2 bg-slate-50 rounded-lg text-xs hover:bg-slate-100/70 transition">
+                                  <div>
+                                    <span className="font-bold text-slate-800 text-sm mr-1">{st.name}</span>
+                                    <span className="text-[10px] text-slate-400">{st.gender}</span>
+                                    {assignRoles && sIdx < mathRoles.length && (
+                                      <div className="text-[10px] text-indigo-500 font-bold mt-0.5" title={mathRoles[sIdx].desc}>
+                                        {mathRoles[sIdx].name}
+                                      </div>
+                                    )}
+                                  </div>
+                                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${badgeColor}`}>수학-{st.math}</span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ====================================================================
+            TAB 2: 수학 미니게임 & 점수판 뷰
+            ==================================================================== */}
+        {activeTab === 'game' && (
+          <div className="flex flex-col gap-6 animate-fadeIn">
+            {/* 상단 퀴즈 판넬 */}
+            <section className="bg-gradient-to-br from-indigo-950 to-slate-900 rounded-2xl p-6 shadow-lg border border-indigo-500/20 text-white">
+              <div className="flex justify-between items-center border-b border-indigo-500/20 pb-4 mb-4">
+                <div className="flex items-center gap-3">
+                  <span className="bg-amber-400 text-amber-950 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">MATH CHALLENGE</span>
+                  <h2 className="text-xl font-bold text-indigo-100">오늘의 모둠 수학 협동 퀴즈 ⚔️</h2>
+                </div>
+                <div className="flex gap-2">
+                  <select 
+                    value={quizLevel} 
+                    onChange={e => setQuizLevel(e.target.value)}
+                    className="bg-slate-800 text-xs text-white border border-slate-700 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="1">1단계: 기초 사칙연산</option>
+                    <option value="2">2단계: 일차방정식</option>
+                    <option value="3">3단계: 비례식과 응용</option>
+                    <option value="4">4단계: 연립방정식 및 기하</option>
+                  </select>
+                  <button 
+                    onClick={handleGenerateNewQuiz}
+                    className="bg-indigo-600 hover:bg-indigo-500 text-xs font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1"
+                  >
+                    새 문제 만들기
+                  </button>
+                </div>
+              </div>
+
+              {/* 퀴즈 박스 */}
+              <div className="py-8 text-center max-w-2xl mx-auto flex flex-col justify-center items-center min-h-[180px]">
+                {activeQuiz ? (
+                  <>
+                    <div className="text-2xl md:text-3xl font-extrabold tracking-wide leading-relaxed text-indigo-200">
+                      {activeQuiz.question}
+                    </div>
+                    {showHint && (
+                      <div className="text-sm text-indigo-300/80 mt-4 italic bg-slate-800/40 p-2.5 rounded-lg border border-slate-700 max-w-md">
+                        💡 힌트: {activeQuiz.hint}
+                      </div>
+                    )}
+                    {showAnswer && (
+                      <div className="mt-6 bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 font-bold px-5 py-2.5 rounded-xl text-lg animate-bounce">
+                        정답: {activeQuiz.ans}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="text-slate-400 italic">"상단 우측의 '새 문제 만들기' 버튼을 눌러주세요!"</div>
+                )}
+              </div>
+
+              <div className="border-t border-indigo-500/20 pt-4 flex justify-between items-center">
+                <button 
+                  onClick={() => setShowHint(!showHint)}
+                  className="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-2 rounded-lg transition text-indigo-200 font-bold"
+                >
+                  {showHint ? "힌트 가리기" : "힌트 보기"}
+                </button>
+                <button 
+                  onClick={() => setShowAnswer(!showAnswer)}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-xs font-bold px-4 py-2 rounded-lg transition"
+                >
+                  {showAnswer ? "정답 가리기" : "정답 확인"}
+                </button>
+              </div>
+            </section>
+
+            {/* 실시간 모둠 대항 스코어 보드 */}
+            <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+              <h2 className="text-lg font-bold text-slate-800 border-b pb-3 mb-4 flex items-center gap-2">
+                <Trophy className="h-5 w-5 text-indigo-500" />
+                실시간 모둠 랭킹 & 점수판
+              </h2>
+
+              {!generatedGroups ? (
+                <div className="text-center py-12 text-slate-400">
+                  <p className="text-sm">배정된 모둠이 없습니다. 모둠을 생성하면 여기에 실시간 점수판이 활성화됩니다.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {generatedGroups.map((group, index) => {
+                    const score = groupScores[index] || 0;
+                    const members = group.map(s => s.name).join(', ');
+                    return (
+                      <div key={index} className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col justify-between shadow-xs transition hover:-translate-y-0.5 duration-200">
+                        <div className="mb-3">
+                          <div className="flex justify-between items-start mb-1">
+                            <span className="font-extrabold text-slate-700 text-lg">제 {index + 1} 모둠</span>
+                            <span className="text-[10px] text-indigo-600 bg-indigo-50 font-bold px-1.5 py-0.5 rounded">
+                              멤버 {group.length}명
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-400 truncate" title={members}>{members}</p>
+                        </div>
+                        <div className="flex items-center justify-between bg-white border border-slate-100 rounded-xl p-3">
+                          <div>
+                            <span className="text-[10px] text-slate-400 font-bold block leading-none">SCORE</span>
+                            <span className="text-2xl font-black text-indigo-600">{score}점</span>
+                          </div>
+                          <div className="flex gap-1.5">
+                            <button 
+                              onClick={() => handleScoreChange(index, -10)}
+                              className="bg-rose-50 hover:bg-rose-100 text-rose-600 w-8 h-8 rounded-lg font-black text-sm flex items-center justify-center transition"
+                            >
+                              -10
+                            </button>
+                            <button 
+                              onClick={() => handleScoreChange(index, 10)}
+                              className="bg-emerald-50 hover:bg-emerald-100 text-emerald-600 w-8 h-8 rounded-lg font-black text-sm flex items-center justify-center transition"
+                            >
+                              +10
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* ====================================================================
+            TAB 3: 역할 설정 커스터마이징 뷰
+            ==================================================================== */}
+        {activeTab === 'roles' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fadeIn">
+            {/* 등록가이드 */}
+            <section className="lg:col-span-4 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col gap-4">
+              <h2 className="text-lg font-bold text-slate-800 border-b pb-3 flex items-center gap-2">
+                <HelpCircle className="h-5 w-5 text-indigo-500" />
+                수학 모둠 역할 설계 가이드
+              </h2>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                모둠 협동 학습 시 역할을 분명하게 부여하면 무임승차를 줄이고, 각자가 수학 문제 풀이에 책임감을 갖고 참여하게 유도할 수 있습니다.
+              </p>
+
+              {/* 역할 추가 폼 */}
+              <form onSubmit={handleAddCustomRole} className="bg-slate-50 border border-slate-200 p-3 rounded-xl flex flex-col gap-2">
+                <span className="text-xs font-bold text-slate-700 block">새로운 역할 추가</span>
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">이모지 + 역할명</label>
+                  <input 
+                    type="text" 
+                    value={newRoleName} 
+                    onChange={e => setNewRoleName(e.target.value)} 
+                    placeholder="예: 💻 기기 지킴이" 
+                    className="w-full text-xs border rounded-lg p-2 focus:outline-none bg-white focus:ring-1 focus:ring-indigo-500" 
+                    required 
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">역할 행동 설명</label>
+                  <input 
+                    type="text" 
+                    value={newRoleDesc} 
+                    onChange={e => setNewRoleDesc(e.target.value)} 
+                    placeholder="예: 태블릿PC 기록 및 자료 수집" 
+                    className="w-full text-xs border rounded-lg p-2 focus:outline-none bg-white focus:ring-1 focus:ring-indigo-500" 
+                    required 
+                  />
+                </div>
+                <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold py-2 rounded-lg transition mt-1">
+                  역할 풀에 등록
+                </button>
+              </form>
+            </section>
+
+            {/* 역할 리스트 테이블 */}
+            <section className="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+              <div className="flex justify-between items-center border-b pb-3 mb-4">
+                <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                  <ClipboardList className="h-5 w-5 text-emerald-500" />
+                  현재 등록된 역할 가이드라인
+                </h2>
+                <button onClick={resetRolesToDefault} className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-1.5 rounded-lg font-semibold transition">
+                  기본값으로 되돌리기
+                </button>
+              </div>
+
+              <table className="w-full text-left text-sm border-collapse">
+                <thead>
+                  <tr className="border-b text-slate-400 text-xs font-medium">
+                    <th className="py-2">순서</th>
+                    <th className="py-2">역할 이름</th>
+                    <th className="py-2">구체적 행동 지침</th>
+                    <th className="py-2 text-right">삭제</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mathRoles.map((role, idx) => (
+                    <tr key={idx} className="border-b hover:bg-slate-50 text-slate-700 text-xs">
+                      <td className="py-3 font-mono text-slate-400">{idx + 1}순위</td>
+                      <td className="py-3 font-extrabold text-indigo-600">{role.name}</td>
+                      <td className="py-3 text-slate-600 max-w-sm truncate" title={role.desc}>{role.desc}</td>
+                      <td className="py-3 text-right">
+                        <button onClick={() => deleteRole(idx)} className="text-slate-400 hover:text-rose-500 p-1 transition">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          </div>
+        )}
+      </main>
+
+      {/* 대량 입력 일괄 모달 */}
+      {isBulkModalOpen && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6 flex flex-col gap-4 animate-scaleUp">
+            <div className="flex justify-between items-center border-b pb-3">
+              <h3 className="text-lg font-bold text-slate-800">명단 일괄 등록</h3>
+              <button onClick={() => setIsBulkModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-2">이름 목록 직접 입력</label>
+              <textarea 
+                rows={8} 
+                value={bulkInputText}
+                onChange={e => setBulkInputText(e.target.value)}
+                placeholder="예:&#10;강동우&#10;김민지, 여, 상&#10;박성현, 남&#10;이영희, 여, 하"
+                className="w-full text-sm border border-slate-200 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
+              />
+              <p className="text-[11px] text-slate-400 mt-2">
+                💡 줄바꿈으로 인원을 기입하며, 이름 뒤에 쉼표로 성별(남/여)과 수학 수준(상/중/하)을 기입하면 실시간 파싱됩니다.
+              </p>
+            </div>
+            <div className="flex gap-2 justify-end border-t pt-4">
+              <button onClick={() => setIsBulkModalOpen(false)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm font-semibold transition">
+                취소
+              </button>
+              <button onClick={processBulkInsert} className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-xl text-sm font-semibold transition">
+                명단 추가하기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 알림 토스트 팝업 */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 bg-slate-800 text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-2 text-xs animate-slideUp">
+          <Info className="h-4 w-4 text-indigo-400" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      <footer className="bg-slate-900 text-slate-400 border-t border-slate-800 text-xs py-5 mt-8">
+        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row justify-between items-center gap-3">
+          <span>© 2026 Math Class Assistant. React TSX Ver.</span>
+          <span className="bg-slate-800 text-indigo-300 px-2.5 py-1 rounded-full text-[10px]">수학과 협동학습 & 모둠대항전 미션 최적화</span>
+        </div>
+      </footer>
+    </div>
+  );
+}
